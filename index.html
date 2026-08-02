@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#27272a" />
+  <title>RoomRelay — Shared Room Planner</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f4f5;
+      --panel: #ffffff;
+      --text: #18181b;
+      --muted: #71717a;
+      --border: #d4d4d8;
+      --accent: #4f46e5;
+      --accentText: #ffffff;
+      --soft: #eef2ff;
+      --danger: #b91c1c;
+      --room: #fafaf9;
+      --grid: rgba(113,113,122,.18);
+      --furniture: #d4d4d8;
+      --furnitureBorder: #52525b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #09090b;
+        --panel: #18181b;
+        --text: #fafafa;
+        --muted: #a1a1aa;
+        --border: #3f3f46;
+        --accent: #818cf8;
+        --accentText: #09090b;
+        --soft: #27243d;
+        --danger: #f87171;
+        --room: #27272a;
+        --grid: rgba(212,212,216,.13);
+        --furniture: #52525b;
+        --furnitureBorder: #d4d4d8;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { padding-bottom: env(safe-area-inset-bottom); }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .hidden { display: none !important; }
+    .app { width: min(100%, 820px); margin: 0 auto; padding: 16px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+    .join { margin: 8vh auto 0; max-width: 520px; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { font-size: 1.65rem; margin-bottom: 8px; }
+    h2 { font-size: 1.2rem; margin-bottom: 12px; }
+    h3 { font-size: 1rem; margin-bottom: 10px; }
+    .muted { color: var(--muted); }
+    .small { font-size: .88rem; }
+    .stack { display: grid; gap: 12px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .spread { justify-content: space-between; }
+    label { display: grid; gap: 6px; font-size: .92rem; }
+    input, textarea, select {
+      width: 100%; border: 1px solid var(--border); background: var(--panel); border-radius: 12px;
+      padding: 11px 12px; outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+    textarea { min-height: 74px; resize: vertical; }
+    .btn { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 10px 14px; min-height: 44px; }
+    .btn.primary { background: var(--accent); color: var(--accentText); border-color: var(--accent); font-weight: 650; }
+    .btn.danger { color: var(--danger); }
+    .btn.compact { min-height: 38px; padding: 7px 10px; font-size: .9rem; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; font-weight: 700; }
+    .topbar { display: grid; gap: 10px; margin-bottom: 12px; }
+    .status { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); border-radius: 999px; padding: 6px 10px; font-size: .84rem; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #a1a1aa; }
+    .dot.live { background: #22c55e; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+    .tab { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 10px; }
+    .tab.active { background: var(--soft); border-color: var(--accent); }
+    .toolbar { display: grid; gap: 12px; margin-bottom: 12px; }
+    .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .preset { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 9px 6px; font-size: .87rem; }
+    .dims { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .workspace { display: grid; gap: 12px; }
+    .room-shell { width: 100%; overflow: hidden; display: flex; justify-content: center; align-items: center; min-height: 360px; }
+    .room {
+      position: relative; width: 100%; max-width: 720px; background-color: var(--room); border: 3px solid var(--text);
+      background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 24px 24px; touch-action: none; user-select: none; overflow: hidden;
+    }
+    .furniture {
+      position: absolute; display: grid; place-items: center; padding: 3px; border: 2px solid var(--furnitureBorder);
+      border-radius: 7px; background: var(--furniture); color: var(--text); font-size: clamp(.58rem, 2.5vw, .83rem);
+      text-align: center; line-height: 1.08; touch-action: none; overflow: hidden;
+    }
+    .furniture.selected { outline: 3px solid var(--accent); outline-offset: 2px; z-index: 5; }
+    .furniture.remote { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+    .size-label { display: block; opacity: .72; font-size: .72em; margin-top: 2px; }
+    .editor { display: grid; gap: 10px; }
+    .editor-grid { display: grid; grid-template-columns: 1.3fr .8fr .8fr; gap: 8px; }
+    .empty { border: 1px dashed var(--border); border-radius: 14px; padding: 18px; text-align: center; color: var(--muted); }
+    .ideas-list { display: grid; gap: 9px; margin: 12px 0; }
+    .idea { border: 1px solid var(--border); border-radius: 13px; padding: 10px 12px; }
+    .idea-head { display: flex; justify-content: space-between; gap: 10px; font-size: .78rem; color: var(--muted); margin-bottom: 4px; }
+    .sharebox { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .notice { border-radius: 12px; padding: 10px 12px; background: var(--soft); font-size: .88rem; }
+    .footer-note { margin-top: 12px; font-size: .78rem; color: var(--muted); text-align: center; }
+    @media (min-width: 720px) {
+      .topbar { grid-template-columns: 1fr auto; align-items: center; }
+      .workspace { grid-template-columns: 1fr 270px; align-items: start; }
+      .toolbar { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section id="joinView" class="panel join stack">
+      <div>
+        <h1>RoomRelay</h1>
+        <p class="muted">Design one room together in real time from two phones.</p>
+      </div>
+      <label>Your name
+        <input id="nameInput" autocomplete="name" maxlength="30" placeholder="Nick" />
+      </label>
+      <label>Shared room code
+        <input id="codeInput" class="code" autocapitalize="characters" maxlength="10" placeholder="e.g. MAPLE7" />
+      </label>
+      <div class="row">
+        <button id="newCodeBtn" class="btn" type="button">Generate code</button>
+        <button id="joinBtn" class="btn primary" type="button">Open shared room</button>
+      </div>
+      <div class="notice">Use the same code on both phones. No account or installation is required.</div>
+    </section>
+
+    <section id="plannerView" class="hidden">
+      <header class="panel topbar">
+        <div>
+          <div class="row">
+            <strong>RoomRelay</strong>
+            <span class="status"><span id="statusDot" class="dot"></span><span id="statusText">Connecting</span></span>
+          </div>
+          <div class="small muted">Room <span id="roomCodeLabel" class="code"></span> · <span id="peopleLabel">1 person</span></div>
+        </div>
+        <div class="row">
+          <button id="shareBtn" class="btn compact primary" type="button">Share room</button>
+          <button id="leaveBtn" class="btn compact" type="button">Leave</button>
+        </div>
+      </header>
+
+      <div class="sharebox panel" style="padding:10px 12px">
+        <input id="shareLink" readonly aria-label="Shareable room link" />
+        <button id="copyBtn" class="btn compact" type="button">Copy</button>
+      </div>
+
+      <nav class="tabs" aria-label="Planner sections">
+        <button class="tab active" data-tab="layout" type="button">Layout</button>
+        <button class="tab" data-tab="ideas" type="button">Ideas</button>
+      </nav>
+
+      <section id="layoutTab">
+        <div class="panel toolbar">
+          <div class="stack">
+            <h3>Room size</h3>
+            <div class="dims">
+              <label>Width (ft)<input id="roomWidth" type="number" min="4" max="40" step="0.1" /></label>
+              <label>Length (ft)<input id="roomHeight" type="number" min="4" max="40" step="0.1" /></label>
+            </div>
+          </div>
+          <div class="stack">
+            <h3>Add furniture</h3>
+            <div id="presetGrid" class="preset-grid"></div>
+          </div>
+        </div>
+
+        <div class="workspace">
+          <section class="panel room-shell" aria-label="Room layout canvas">
+            <div id="roomCanvas" class="room"></div>
+          </section>
+          <aside class="panel">
+            <div id="noSelection" class="empty">Tap a furniture item to edit it.</div>
+            <div id="selectionEditor" class="editor hidden">
+              <h3>Selected furniture</h3>
+              <div class="editor-grid">
+                <label>Name<input id="itemName" maxlength="30" /></label>
+                <label>Width (in)<input id="itemWidth" type="number" min="6" max="240" step="1" /></label>
+                <label>Depth (in)<input id="itemHeight" type="number" min="6" max="240" step="1" /></label>
+              </div>
+              <div class="row">
+                <button id="rotateBtn" class="btn compact" type="button">Rotate 90°</button>
+                <button id="duplicateBtn" class="btn compact" type="button">Duplicate</button>
+                <button id="deleteBtn" class="btn compact danger" type="button">Remove</button>
+              </div>
+              <p class="small muted">Drag the item in the room. Changes appear on the other phone while both pages are open.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="ideasTab" class="hidden panel">
+        <h2>Shared ideas</h2>
+        <div class="row small muted"><span id="peopleNames">Only you are here</span></div>
+        <div id="ideasList" class="ideas-list"></div>
+        <label>Add an idea
+          <textarea id="ideaInput" maxlength="500" placeholder="Maybe the big dresser should go beside the closet..."></textarea>
+        </label>
+        <button id="sendIdeaBtn" class="btn primary" type="button">Post idea</button>
+      </section>
+
+      <div id="toast" class="footer-note" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { joinRoom, selfId } from 'https://cdn.jsdelivr.net/npm/trystero@0.25.3/+esm';
+
+    const $ = id => document.getElementById(id);
+    const joinView = $('joinView');
+    const plannerView = $('plannerView');
+    const canvas = $('roomCanvas');
+    const presets = [
+      ['Desk', 48, 24], ['Dresser', 36, 20], ['Big dresser', 60, 22],
+      ['TV stand', 48, 16], ['Bed', 80, 60], ['Chair', 24, 24]
+    ];
+
+    let roomConnection = null;
+    let actions = null;
+    let currentCode = '';
+    let myName = '';
+    let selectedId = null;
+    let clock = 0;
+    let drag = null;
+    let lastDragSend = 0;
+    const peers = new Map();
+    const remoteActive = new Map();
+
+    let state = freshState();
+
+    function freshState() {
+      return {
+        meta: { width: 144, height: 132, rev: { n: 0, a: '' } },
+        furniture: {},
+        messages: {}
+      };
+    }
+
+    function cleanCode(value) {
+      return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    }
+
+    function generateCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let result = '';
+      crypto.getRandomValues(new Uint32Array(6)).forEach(n => result += chars[n % chars.length]);
+      return result;
+    }
+
+    function nextRev() { return { n: ++clock, a: selfId }; }
+    function observeRev(rev) { if (rev?.n) clock = Math.max(clock, rev.n); }
+    function newer(a, b) {
+      if (!b) return true;
+      if (!a) return false;
+      return a.n > b.n || (a.n === b.n && String(a.a) > String(b.a));
+    }
+
+    function storageKey() { return `roomrelay:v1:${currentCode}`; }
+    function saveLocal() {
+      if (!currentCode) return;
+      try { localStorage.setItem(storageKey(), JSON.stringify(state)); } catch (_) {}
+    }
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(storageKey());
+        if (raw) state = mergeSnapshot(state, JSON.parse(raw));
+      } catch (_) {}
+    }
+
+    function mergeSnapshot(base, incoming) {
+      if (!incoming) return base;
+      const out = structuredClone(base);
+      if (incoming.meta?.rev) {
+        observeRev(incoming.meta.rev);
+        if (newer(incoming.meta.rev, out.meta.rev)) out.meta = incoming.meta;
+      }
+      for (const [id, item] of Object.entries(incoming.furniture || {})) {
+        observeRev(item.rev);
+        if (newer(item.rev, out.furniture[id]?.rev)) out.furniture[id] = item;
+      }
+      for (const [id, msg] of Object.entries(incoming.messages || {})) {
+        observeRev(msg.rev);
+        if (newer(msg.rev, out.messages[id]?.rev)) out.messages[id] = msg;
+      }
+      return out;
+    }
+
+    function activeFurniture() {
+      return Object.values(state.furniture).filter(item => !item.deleted);
+    }
+
+    function clampFurniture(item) {
+      item.w = Math.max(6, Math.min(item.w, state.meta.width));
+      item.h = Math.max(6, Math.min(item.h, state.meta.height));
+      item.x = Math.max(0, Math.min(item.x, state.meta.width - item.w));
+      item.y = Math.max(0, Math.min(item.y, state.meta.height - item.h));
+      return item;
+    }
+
+    function updateMeta(width, height, broadcast = true) {
+      const meta = { width, height, rev: nextRev() };
+      state.meta = meta;
+      for (const item of activeFurniture()) {
+        clampFurniture(item);
+        item.rev = nextRev();
+      }
+      saveLocal();
+      render();
+      if (broadcast && actions) {
+        actions.meta.send(meta);
+        actions.snapshot.send(state);
+      }
+    }
+
+    function addFurniture(name, w, h, x = null, y = null) {
+      const id = crypto.randomUUID();
+      const item = clampFurniture({
+        id, name, w, h,
+        x: x ?? Math.max(0, (state.meta.width - w) / 2),
+        y: y ?? Math.max(0, (state.meta.height - h) / 2),
+        deleted: false,
+        rev: nextRev(),
+        updatedBy: myName
+      });
+      state.furniture[id] = item;
+      selectedId = id;
+      saveLocal();
+      render();
+      actions?.item.send(item);
+    }
+
+    function updateItem(id, patch, broadcast = true) {
+      const existing = state.furniture[id];
+      if (!existing || existing.deleted) return;
+      const item = clampFurniture({ ...existing, ...patch, rev: nextRev(), updatedBy: myName });
+      state.furniture[id] = item;
+      saveLocal();
+      render();
+      if (broadcast) actions?.item.send(item);
+    }
+
+    function removeItem(id) {
+      const existing = state.furniture[id];
+      if (!existing) return;
+      const item = { ...existing, deleted: true, rev: nextRev(), updatedBy: myName };
+      state.furniture[id] = item;
+      selectedId = null;
+      saveLocal();
+      render();
+      actions?.item.send(item);
+    }
+
+    function addMessage(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const id = crypto.randomUUID();
+      const msg = { id, text: trimmed, name: myName, time: Date.now(), rev: nextRev() };
+      state.messages[id] = msg;
+      saveLocal();
+      renderIdeas();
+      actions?.message.send(msg);
+      $('ideaInput').value = '';
+    }
+
+    function render() {
+      renderRoom();
+      renderEditor();
+      renderIdeas();
+      $('roomWidth').value = (state.meta.width / 12).toFixed(1).replace('.0', '');
+      $('roomHeight').value = (state.meta.height / 12).toFixed(1).replace('.0', '');
+    }
+
+    function renderRoom() {
+      const ratio = state.meta.height / state.meta.width;
+      const maxHeight = Math.min(window.innerHeight * .62, 620);
+      const availableWidth = Math.min(canvas.parentElement.clientWidth - 32, 720);
+      let width = availableWidth;
+      let height = width * ratio;
+      if (height > maxHeight) { height = maxHeight; width = height / ratio; }
+      canvas.style.width = `${Math.max(240, width)}px`;
+      canvas.style.height = `${Math.max(300, height)}px`;
+      canvas.innerHTML = '';
+
+      for (const item of activeFurniture()) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `furniture${item.id === selectedId ? ' selected' : ''}${remoteActive.has(item.id) ? ' remote' : ''}`;
+        el.dataset.id = item.id;
+        el.style.left = `${item.x / state.meta.width * 100}%`;
+        el.style.top = `${item.y / state.meta.height * 100}%`;
+        el.style.width = `${item.w / state.meta.width * 100}%`;
+        el.style.height = `${item.h / state.meta.height * 100}%`;
+        el.innerHTML = `<span>${escapeHtml(item.name)}<span class="size-label">${Math.round(item.w)}×${Math.round(item.h)} in</span></span>`;
+        el.addEventListener('pointerdown', startDrag);
+        el.addEventListener('click', () => { selectedId = item.id; renderEditor(); renderRoom(); });
+        canvas.appendChild(el);
+      }
+    }
+
+    function startDrag(event) {
+      event.preventDefault();
+      const id = event.currentTarget.dataset.id;
+      selectedId = id;
+      const item = state.furniture[id];
+      if (!item) return;
+      const rect = canvas.getBoundingClientRect();
+      drag = { id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, itemX: item.x, itemY: item.y, rect };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      event.currentTarget.addEventListener('pointermove', moveDrag);
+      event.currentTarget.addEventListener('pointerup', endDrag, { once: true });
+      event.currentTarget.addEventListener('pointercancel', endDrag, { once: true });
+      renderEditor();
+    }
+
+    function moveDrag(event) {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const dx = (event.clientX - drag.startX) / drag.rect.width * state.meta.width;
+      const dy = (event.clientY - drag.startY) / drag.rect.height * state.meta.height;
+      updateItem(drag.id, { x: drag.itemX + dx, y: drag.itemY + dy }, false);
+      const now = performance.now();
+      if (now - lastDragSend > 55) {
+        actions?.item.send(state.furniture[drag.id]);
+        lastDragSend = now;
+      }
+    }
+
+    function endDrag(event) {
+      if (!drag) return;
+      const target = event.currentTarget;
+      target.removeEventListener('pointermove', moveDrag);
+      actions?.item.send(state.furniture[drag.id]);
+      drag = null;
+    }
+
+    function renderEditor() {
+      const item = selectedId ? state.furniture[selectedId] : null;
+      const visible = item && !item.deleted;
+      $('noSelection').classList.toggle('hidden', visible);
+      $('selectionEditor').classList.toggle('hidden', !visible);
+      if (!visible) return;
+      $('itemName').value = item.name;
+      $('itemWidth').value = Math.round(item.w);
+      $('itemHeight').value = Math.round(item.h);
+    }
+
+    function renderIdeas() {
+      const list = $('ideasList');
+      const messages = Object.values(state.messages).sort((a, b) => a.time - b.time);
+      list.innerHTML = messages.length ? '' : '<div class="empty">No ideas posted yet.</div>';
+      for (const msg of messages) {
+        const el = document.createElement('article');
+        el.className = 'idea';
+        const time = new Date(msg.time).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        el.innerHTML = `<div class="idea-head"><strong>${escapeHtml(msg.name || 'Someone')}</strong><span>${escapeHtml(time)}</span></div><div>${escapeHtml(msg.text).replace(/\n/g, '<br>')}</div>`;
+        list.appendChild(el);
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' })[c]);
+    }
+
+    function updatePresence() {
+      const count = peers.size + 1;
+      $('peopleLabel').textContent = `${count} ${count === 1 ? 'person' : 'people'}`;
+      $('statusDot').classList.toggle('live', peers.size > 0);
+      $('statusText').textContent = peers.size ? 'Live together' : 'Waiting for partner';
+      const names = [myName, ...peers.values()].filter(Boolean);
+      $('peopleNames').textContent = names.length > 1 ? `${names.join(' and ')} are here` : 'Only you are here';
+    }
+
+    function toast(message) {
+      $('toast').textContent = message;
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => $('toast').textContent = '', 3200);
+    }
+
+    async function joinSharedRoom() {
+      myName = $('nameInput').value.trim() || 'Me';
+      currentCode = cleanCode($('codeInput').value || generateCode());
+      $('codeInput').value = currentCode;
+      localStorage.setItem('roomrelay:name', myName);
+      loadLocal();
+
+      const url = new URL(location.href);
+      url.searchParams.set('room', currentCode);
+      history.replaceState(null, '', url);
+      $('roomCodeLabel').textContent = currentCode;
+      $('shareLink').value = url.toString();
+
+      joinView.classList.add('hidden');
+      plannerView.classList.remove('hidden');
+      render();
+      updatePresence();
+
+      try {
+        roomConnection = joinRoom(
+          { appId: 'roomrelay-shared-planner-v1', password: `roomrelay-${currentCode}` },
+          `room-${currentCode}`,
+          { onJoinError: ({ error }) => toast(`Connection issue: ${error?.message || 'try another network'}`) }
+        );
+        actions = {
+          snapshot: roomConnection.makeAction('snapshot'),
+          item: roomConnection.makeAction('item'),
+          meta: roomConnection.makeAction('meta'),
+          message: roomConnection.makeAction('message'),
+          hello: roomConnection.makeAction('hello'),
+          active: roomConnection.makeAction('active')
+        };
+
+        actions.snapshot.onMessage = incoming => {
+          state = mergeSnapshot(state, incoming);
+          saveLocal();
+          render();
+        };
+        actions.item.onMessage = item => {
+          observeRev(item.rev);
+          if (newer(item.rev, state.furniture[item.id]?.rev)) {
+            state.furniture[item.id] = item;
+            remoteActive.set(item.id, Date.now());
+            setTimeout(() => { remoteActive.delete(item.id); renderRoom(); }, 500);
+            saveLocal();
+            render();
+          }
+        };
+        actions.meta.onMessage = meta => {
+          observeRev(meta.rev);
+          if (newer(meta.rev, state.meta.rev)) {
+            state.meta = meta; saveLocal(); render();
+          }
+        };
+        actions.message.onMessage = msg => {
+          observeRev(msg.rev);
+          if (newer(msg.rev, state.messages[msg.id]?.rev)) {
+            state.messages[msg.id] = msg; saveLocal(); renderIdeas();
+          }
+        };
+        actions.hello.onMessage = (data, { peerId }) => {
+          peers.set(peerId, data.name || 'Partner');
+          updatePresence();
+        };
+        actions.active.onMessage = ({ id }) => {
+          remoteActive.set(id, Date.now());
+          setTimeout(() => { remoteActive.delete(id); renderRoom(); }, 450);
+        };
+
+        roomConnection.onPeerJoin = peerId => {
+          peers.set(peerId, 'Partner');
+          updatePresence();
+          actions.hello.send({ name: myName }, { target: peerId });
+          actions.snapshot.send(state, { target: peerId });
+          toast('Your partner connected.');
+        };
+        roomConnection.onPeerLeave = peerId => {
+          peers.delete(peerId);
+          updatePresence();
+          toast('Your partner disconnected. Their saved layout will sync when they return.');
+        };
+        actions.hello.send({ name: myName });
+      } catch (error) {
+        toast(`Could not start live connection: ${error.message}`);
+      }
+    }
+
+    function leaveRoom() {
+      roomConnection?.leave();
+      roomConnection = null;
+      actions = null;
+      peers.clear();
+      selectedId = null;
+      plannerView.classList.add('hidden');
+      joinView.classList.remove('hidden');
+    }
+
+    async function copyShareLink() {
+      const text = $('shareLink').value;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('Room link copied.');
+      } catch (_) {
+        $('shareLink').focus();
+        $('shareLink').select();
+        document.execCommand('copy');
+        toast('Room link selected. Copy and send it.');
+      }
+    }
+
+    async function shareRoom() {
+      const url = $('shareLink').value;
+      const data = { title: 'Join our RoomRelay layout', text: `Open our shared room ${currentCode}`, url };
+      if (navigator.share) {
+        try { await navigator.share(data); return; } catch (_) {}
+      }
+      copyShareLink();
+    }
+
+    presets.forEach(([name, w, h]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'preset';
+      button.textContent = name;
+      button.addEventListener('click', () => addFurniture(name, w, h));
+      $('presetGrid').appendChild(button);
+    });
+
+    $('newCodeBtn').addEventListener('click', () => $('codeInput').value = generateCode());
+    $('joinBtn').addEventListener('click', joinSharedRoom);
+    $('codeInput').addEventListener('input', event => event.target.value = cleanCode(event.target.value));
+    $('codeInput').addEventListener('keydown', event => { if (event.key === 'Enter') joinSharedRoom(); });
+    $('shareBtn').addEventListener('click', shareRoom);
+    $('copyBtn').addEventListener('click', copyShareLink);
+    $('leaveBtn').addEventListener('click', leaveRoom);
+
+    document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(tab => tab.classList.toggle('active', tab === button));
+      $('layoutTab').classList.toggle('hidden', button.dataset.tab !== 'layout');
+      $('ideasTab').classList.toggle('hidden', button.dataset.tab !== 'ideas');
+    }));
+
+    function applyRoomDimensions() {
+      const width = Math.max(48, Number($('roomWidth').value) * 12 || state.meta.width);
+      const height = Math.max(48, Number($('roomHeight').value) * 12 || state.meta.height);
+      updateMeta(width, height);
+    }
+    $('roomWidth').addEventListener('change', applyRoomDimensions);
+    $('roomHeight').addEventListener('change', applyRoomDimensions);
+
+    $('itemName').addEventListener('change', () => selectedId && updateItem(selectedId, { name: $('itemName').value.trim() || 'Furniture' }));
+    $('itemWidth').addEventListener('change', () => selectedId && updateItem(selectedId, { w: Number($('itemWidth').value) || 12 }));
+    $('itemHeight').addEventListener('change', () => selectedId && updateItem(selectedId, { h: Number($('itemHeight').value) || 12 }));
+    $('rotateBtn').addEventListener('click', () => {
+      const item = state.furniture[selectedId];
+      if (item) updateItem(selectedId, { w: item.h, h: item.w });
+    });
+    $('duplicateBtn').addEventListener('click', () => {
+      const item = state.furniture[selectedId];
+      if (item) addFurniture(`${item.name} copy`, item.w, item.h, item.x + 6, item.y + 6);
+    });
+    $('deleteBtn').addEventListener('click', () => selectedId && removeItem(selectedId));
+    $('sendIdeaBtn').addEventListener('click', () => addMessage($('ideaInput').value));
+    $('ideaInput').addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') addMessage(event.target.value);
+    });
+    window.addEventListener('resize', renderRoom);
+    window.addEventListener('beforeunload', () => roomConnection?.leave());
+
+    const params = new URLSearchParams(location.search);
+    $('nameInput').value = localStorage.getItem('roomrelay:name') || '';
+    $('codeInput').value = cleanCode(params.get('room') || generateCode());
+  </script>
+</body>
+</html>
